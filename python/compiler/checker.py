@@ -3,7 +3,7 @@ from dataclasses import fields as parts_of
 from dataclasses import dataclass, is_dataclass, replace
 
 from . import habits, many, matrix, meaning, says, story, tree
-from .errors import CompileError
+from .errors import ITS_OWN, CompileError
 from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
 NUMBERS = ("int", "float", "double", "int64")
@@ -460,6 +460,17 @@ class Checker:
             update.body[at:at] = story.turn(name, move.name, node.line)
             update.touches_memory = update.changes = True
             update.announces |= move.announces
+
+    def layout_meant(self, file, name, line):
+        """The layout that a bare name means here, or None. Its own one first, see homes.py"""
+        if name in self.layouts and self.homes.get(str(name)) in (None, file):
+            return name
+        found = ([name] if name in self.layouts else []) + [one for one in self.layouts if one.endswith(f"{ITS_OWN}{name}")]
+        own = f"{file}{ITS_OWN}{name}"
+        if own not in found and len(found) > 1:
+            homes = [self.homes[one] for one in found]
+            raise CompileError(line, f"{' and '.join(homes)} each have a layout '{name}', so write which one: {' or '.join(f'{one}.{name}' for one in homes)}")
+        return own if own in found else found[0] if found else None
 
     def add_layouts(self):
         """A layout can use one from another file, so take whichever is ready first."""
@@ -2268,9 +2279,10 @@ class FunctionChecker:
             return known
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
-        if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
-            self.module.note_type(first)
-            return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
+        kind = self.module.layout_meant(self.file, first, node.line) if len(node.parts) == 1 and first not in self.module.stories else None
+        if kind:
+            self.module.note(first, "layout", str(kind))
+            return self.module.zero(kind)              # entity, without anything behind it, is one where everything is 0
         raise CompileError(node.line, f"unknown name '{first}'{habits.name_habit(first)}")
 
     def own_number(self, name):

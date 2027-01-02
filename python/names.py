@@ -103,6 +103,13 @@ def tokens_of(path, text):
     return lex(text, path)
 
 
+def tokens_or_none(path, text):
+    try:
+        return tokens_of(path, text)
+    except CompileError:                            # half a file
+        return []
+
+
 def is_copy_of(word, first):
     """A name that was written in another place by a step before: a function that takes a whole group gives its own a new name, but it stays where it was"""
     place = getattr(first, "place", None)
@@ -118,7 +125,7 @@ def parsed(places, texts, same):
             words[name] = words[name][:-1] + tokens_of(path, texts[path])
     sized = size_names(words)
     try:
-        words = pick(sizes_from_constants(words), same)            # sizes of constants, and what main sets of another file
+        words = pick(sizes_from_constants(words, same), same)            # sizes of constants, and what main sets of another file
     except CompileError as error:
         error.file = error.file or "main"
         raise
@@ -261,6 +268,11 @@ def look(path, now=None, leave_out=None):
             for t in tokens:
                 if t.kind == "name" and t.text in own and (int(t.line), t.line.column) not in found:
                     found[int(t.line), t.line.column] = Note(Word(t.text, path, t.line), "constant", t.text if file == "main" else f"{file}_{t.text}", own[t.text][1], False)
+    for path in known.names:                        # physics.spring is one word by then, and the editor still wants the file
+        for t, dot, name in zip(tokens := tokens_or_none(path, mended[path]), tokens[1:], tokens[2:]):
+            at = int(name.line), name.line.column
+            if t.kind == "name" and t.text in places and dot.text == "." and at in known.names[path] and known.names[path][at].what == "layout":
+                known.names[path].setdefault((int(t.line), t.line.column), Note(Word(t.text, path, t.line), "file", t.text, "", False))
     for path in places.get("main", []):             # constant pictures.most_dots = 1920 * 1080: gone before the compiler looks too
         try:
             tokens = tokens_of(path, mended[path])

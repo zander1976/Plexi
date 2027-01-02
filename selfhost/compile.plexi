@@ -2519,7 +2519,8 @@ def is_empty_one() -> bool {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    return can_be_name() and type_here() >= first_shape and type_here() != type_double and type_here() != type_int64 and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
+    type = ho_zero_type()
+    return can_be_name() and (type >= first_shape or type == ho_two) and type != type_double and type != type_int64 and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
            constant_at(start, length) < 0 and not is_field_of_item(start, length)
 }
 
@@ -2720,7 +2721,8 @@ def take_value() {
             got_value()
         }
         when is_empty_one() {                   // hero, and not hero( ): one with nothing in it
-            type = type_here()
+            type = ho_zero_type()
+            when type == ho_two { ho_which_shape(my.at) }
             first = my.steps + 1
             count k below width(type) {
                 my.steps = my.steps + 1
@@ -8152,6 +8154,7 @@ def compile(text from, text into) {
     when now.state != failed { no_file_lines() }
     my.version = -1
     my.bound = -1
+    add_homes()
     unfold_files()
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
     add_worked_out()
@@ -8272,6 +8275,6 @@ def find_file(int line) {
     in order files as one at i { when one.line < line { my.file = i } }
 }
 
-def say_trouble() { add part(complaint, 0, count(complaint)) to out }
+def say_trouble() { ho_say(0, count(complaint)) }
 
 def start() { compile("program.plexi", "program.middle") }

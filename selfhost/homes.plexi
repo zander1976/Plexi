@@ -1,0 +1,394 @@
+// A layout belongs to its file. A file's own one comes first, and other.pair is the one of another file, also as a type.
+// Words in, words out, before all other steps. The same job as python/compiler/homes.py, and the same words come out. What it is for is written there:
+// where two files have a layout with one name, the one of physics becomes physics_its_own_spring, and say_trouble() says physics.spring again.
+
+constant ho_two = -2                        // for ho_zero_type: two other files have it, so nobody knows which one
+
+layout ho_layout {
+    int  file                               // the word that is the name of the file, or -1 for main
+    int  name
+    bool is_fixed                           // C knows it, or it is a file layout, so it keeps its name
+    bool is_new                             // it gets another name
+}
+layout ho_word {
+    int file
+    int name
+    int place                               // of a layout that a function is given
+}
+layout ho_state {
+    int  file                               // where we are
+    int  deep
+    int  parens
+    int  top                                // the first word of the block that we are in, and of this line
+    int  first
+    bool in_inputs                          // between the ( ) of a def
+    bool has_kind                           // behind the type of a memory
+}
+
+memory {
+    ho_layouts   = room for 5000 ho_layout
+    ho_functions = room for 100000 ho_word
+    ho_taken     = room for 20000 ho_word   // what main has: its functions, memory, constants and tables
+    ho_given     = room for 5000 ho_word
+    ho_to_c      = room for 20000 ho_word   // the words in outside blocks
+    ho_asked     = room for 50000 ho_word   // physics.spring: here, what, and in place the word physics
+    ho = ho_state
+}
+
+def ho_begins(int k) -> bool { return k == 0 or tokens.(k - 1).kind == kind_newline or an_sign(k - 1, "{") or an_sign(k - 1, "}") }
+def ho_is_def(int k) -> bool { return is_token(k, "def") or is_token(k, "story") }
+def ho_ends(int k) -> bool { return tokens.k.kind == kind_newline or tokens.k.kind == kind_end }
+def ho_level() -> int {                     // how deep a def stands
+    level = 0
+    when is_token(ho.top, "outside") { level = 1 }
+    return level
+}
+
+def ho_begin() {
+    ho = ho_state
+    ho.file = -1
+    ho.top = -1
+    ho.first = -1
+}
+def ho_step(int k) {                        // behind the word k
+    when an_sign(k, "{") { ho.deep = ho.deep + 1 }
+    when an_sign(k, "}") { ho.deep = ho.deep - 1 }
+    when an_sign(k, "(") { ho.parens = ho.parens + 1 }
+    when an_sign(k, ")") { ho.parens = ho.parens - 1 }
+}
+
+def ho_look_given(int opens) {              // def drawn(layout thing, ...): at which places it is given the name of a layout
+    place = 0
+    k = opens
+    repeat until k + 1 >= count(tokens) or an_sign(k, ")") {
+        when an_sign(k, ",") { place = place + 1 }
+        when (an_sign(k, "(") or an_sign(k, ",")) and is_token(k + 1, "layout") { add ho_word(ho.file, opens - 1, place) to ho_given }
+        k = k + 1
+    }
+}
+
+def ho_look() {
+    clear ho_layouts
+    clear ho_functions
+    clear ho_taken
+    clear ho_given
+    clear ho_to_c
+    clear ho_asked
+    ho_begin()
+    count k below count(tokens) - 1 {
+        is_start = ho_begins(k)
+        when ho.deep == 0 and gv_is_file_mark(k) { ho.file = k + 1 }
+        when ho.deep == 0 and ho.parens == 0 and is_start { ho.top = k }
+        choose {
+            when is_start and is_name_token(k) and is_name_token(k + 1) {
+                choose {
+                    when ho.deep == 0 and is_token(k, "layout") { add ho_layout(ho.file, k + 1, false, false) to ho_layouts }
+                    when ho.deep == 0 and is_token(k, "file") and is_token(k + 1, "layout") { add ho_layout(ho.file, k + 2, true, false) to ho_layouts }
+                    when ho_is_def(k) and ho.deep == ho_level() {
+                        add ho_word(ho.file, k + 1, 0) to ho_functions
+                        when ho.file < 0 { add ho_word(-1, k + 1, 0) to ho_taken }
+                        ho_look_given(k + 2)
+                    }
+                    when ho.file < 0 and ho.deep == 0 and (is_token(k, "constant") or is_token(k, "table")) { add ho_word(-1, k + 1, 0) to ho_taken }
+                    otherwise { }
+                }
+            }
+            when ho.file < 0 and is_start and ho.deep == 1 and is_name_token(k) and an_sign(k + 1, "=") {
+                when is_token(ho.top, "memory") { add ho_word(-1, k, 0) to ho_taken }
+            }
+            otherwise { }
+        }
+        when ho.deep > 0 and is_name_token(k) { when is_token(ho.top, "outside") { add ho_word(ho.file, k, 0) to ho_to_c } }
+        ho_step(k)
+    }
+}
+
+// The layout of this name in this file, or -1. file: a word, or -1 for main
+def ho_find(int file, int name) -> int {
+    found = -1
+    in order ho_layouts as one at i where found < 0 { when same_word(one.name, name) { when an_same_file(one.file, file) { found = i } } }
+    return found
+}
+def ho_owners(int name) -> int {
+    many = 0
+    in order ho_layouts as one at i { when same_word(one.name, name) { when ho_find(one.file, one.name) == i { many = many + 1 } } }
+    return many
+}
+
+// physics.spring, where physics is a file with that layout: which one it is, or -1
+def ho_dotted(int k) -> int {
+    found = -1
+    when k + 2 < count(tokens) { when is_name_token(k) and an_sign(k + 1, ".") and is_name_token(k + 2) and not an_sign(k - 1, ".") {
+        home = k
+        when is_token(k, "main") { home = -1 }
+        found = ho_find(home, k + 2)
+    } }
+    return found
+}
+
+// Which layouts get another name
+def ho_is_given_to_c(ho_layout one) -> bool {
+    fixed = one.is_fixed
+    in order ho_to_c as word where not fixed { when same_word(word.name, one.name) { fixed = an_same_file(word.file, one.file) } }
+    return fixed
+}
+def ho_meets(ho_layout one) -> bool {
+    meets = ho_owners(one.name) > 1
+    when one.file >= 0 { in order ho_taken as word where not meets { meets = same_word(word.name, one.name) } }
+    when not meets {
+        in order ho_asked as asked where not meets { when same_word(asked.name, one.name) { when not an_same_file(asked.file, one.file) {
+            home = asked.place
+            when is_token(home, "main") { home = -1 }
+            when an_same_file(home, one.file) { in order ho_functions as f where not meets { when same_word(f.name, one.name) { meets = an_same_file(f.file, asked.file) } } }
+        } } }
+    }
+    return meets
+}
+def ho_name_all() {
+    count i below count(ho_layouts) { ho_layouts.i.is_fixed = ho_is_given_to_c(ho_layouts.i) }
+    count i below count(ho_layouts) {
+        one = ho_layouts.i
+        when not one.is_fixed { when ho_meets(one) {
+            is_new = one.file >= 0
+            when not is_new { in order ho_layouts as other { when other.is_fixed { when same_word(other.name, one.name) { is_new = true } } } }
+            ho_layouts.i.is_new = is_new
+        } }
+    }
+}
+
+// The layout that this file means with a bare name
+def ho_bare(int k) -> int {
+    found = ho_find(ho.file, k)
+    when found < 0 {
+        in order ho_layouts as one at i where found < 0 { when same_word(one.name, k) { found = i } }
+    }
+    return found
+}
+def ho_say_file(int file) {
+    choose {
+        when file < 0 { add "main" to bad_shape }
+        otherwise { lz_say(file) }
+    }
+}
+def ho_say_which(int k) {
+    when count(bad_shape) == 0 {
+        many = 0
+        in order ho_layouts as one at i { when same_word(one.name, k) { when ho_find(one.file, one.name) == i and count(bad_shape) < 120 {
+            when many > 0 { add " and " to bad_shape }
+            ho_say_file(one.file)
+            many = many + 1
+        } } }
+        add " each have a layout '" to bad_shape
+        lz_say(k)
+        add "', so write which one: " to bad_shape
+        many = 0
+        in order ho_layouts as one at i { when same_word(one.name, k) { when ho_find(one.file, one.name) == i and count(bad_shape) < 300 {
+            when many > 0 { add " or " to bad_shape }
+            ho_say_file(one.file)
+            add "." to bad_shape
+            lz_say(k)
+            many = many + 1
+        } } }
+        bad_line = tokens.k.line
+    }
+}
+
+// Is it given as a layout:   drawn(spring, 3), where def drawn(layout thing, int n)
+def ho_is_given(int k, int ends) -> bool {
+    found = false
+    when (an_sign(k - 1, "(") or an_sign(k - 1, ",")) and (an_sign(ends, ")") or an_sign(ends, ",")) and count(ho_given) > 0 {
+        place = 0
+        deep = 0
+        b = k - 1
+        repeat until b <= 0 or an_sign(b, "(") and deep == 0 {
+            when an_sign(b, ")") { deep = deep + 1 }
+            when an_sign(b, "(") { deep = deep - 1 }
+            when an_sign(b, ",") and deep == 0 { place = place + 1 }
+            b = b - 1
+        }
+        when b > 0 { in order ho_given as one where one.place == place { when same_word(one.name, b - 1) { found = true } } }
+    }
+    return found
+}
+
+// Does the word at k, or the two words with a dot, mean a layout here? ends: behind it
+def ho_is_layout(int k, int ends) -> bool {
+    dotted = ends > k + 1
+    at_type = is_name_token(ends)
+    is_start = ho_begins(k)
+    top = ho.top
+    flat = ho.parens == 0
+    found = ho.deep == 0 and flat and not dotted and is_name_token(k - 1) and is_token(k - 1, "layout")
+    when ho.deep == 1 and at_type and is_token(top, "layout") { found = found or is_start or an_sign(k - 1, ",") }
+    when ho.in_inputs and at_type { found = found or an_sign(k - 1, "(") or an_sign(k - 1, ",") or is_token(k - 1, "many") or is_token(k - 1, "table") }
+    when ho.deep == 1 and flat and not is_start and not ho.has_kind and is_token(top, "memory") {
+        found = found or ho_ends(ends) or an_sign(ends, "}") or an_sign(ends, ",") or an_sign(ends, "(")
+    }
+    when ho.deep == 0 and is_token(top, "table") and is_token(k - 1, "of") { found = true }
+    when ho.deep == 0 and is_token(top, "when") and (is_token(k - 1, "told") or is_token(k - 1, "announces")) { found = true }
+    when ho.deep == 1 and not is_start and is_token(top, "contract") and (is_token(ho.first, "told") or is_token(ho.first, "announces")) { found = true }
+    when an_sign(k - 1, "->") or (is_token(k - 1, "of") and is_token(k - 2, "field")) { found = true }
+    when not found and an_sign(ends, "(") and not ho_is_def(k - 1) {
+        found = dotted or is_token(k - 1, "announce") or is_token(k - 2, "tell")
+        when not found {
+            found = true
+            in order ho_functions as f where found { when same_word(f.name, k) { found = not an_same_file(f.file, ho.file) } }
+        }
+    }
+    return found or ho_is_given(k, ends)
+}
+
+def ho_put(int which, int k) {              // the word k, by the name that this layout has now
+    one = ho_layouts.which
+    choose {
+        when one.is_new {
+            begin = count(source)
+            file = one.file
+            choose {
+                when file < 0 { add "main" to source }
+                otherwise { add part(source, tokens.file.start, tokens.file.length) to source }
+            }
+            add "_its_own_" to source
+            add part(source, tokens.k.start, tokens.k.length) to source
+            add token(kind_name, begin, count(source) - begin, tokens.k.line) to later
+        }
+        otherwise { add tokens.k to later }
+    }
+}
+
+def ho_rewrite() {
+    clear later
+    ho_begin()
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        when ho.deep == 0 and gv_is_file_mark(k) { ho.file = k + 1 }
+        when ho.parens == 0 and ho_begins(k) {
+            ho.first = k
+            ho.has_kind = false
+            when ho.deep == 0 { ho.top = k }
+        }
+        ends = k + 1
+        which = -1
+        when is_name_token(k) and not an_sign(k - 1, ".") {
+            which = ho_dotted(k)
+            when which >= 0 { ends = k + 3 }
+            when which < 0 { in order ho_layouts as one at i where which < 0 { when same_word(one.name, k) { which = i } } }
+        }
+        is_it = false
+        when which >= 0 and ends < count(tokens) { is_it = ho_is_layout(k, ends) }
+        choose {
+            when is_it {
+                when ends == k + 1 {
+                    which = ho_bare(k)
+                    when ho_find(ho.file, k) < 0 and ho_owners(k) > 1 { ho_say_which(k) }
+                }
+                ho_put(which, ends - 1)
+                ho.has_kind = true
+                k = ends
+            }
+            otherwise {
+                when an_sign(k, "(") and ho.parens == 0 and ho.deep == ho_level() { ho.in_inputs = ho.in_inputs or ho_is_def(k - 2) }
+                when an_sign(k, ",") and ho.parens == 0 { ho.has_kind = true }
+                ho_step(k)
+                when ho.parens <= 0 and an_sign(k, ")") { ho.in_inputs = false }
+                add tokens.k to later
+                k = k + 1
+            }
+        }
+    }
+}
+
+// In the checks: the layout that the bare name t means, as a value where all is 0. -1 if there is none, -2 if two other files have it
+def ho_meant(int t) -> int {
+    found = -1
+    many = 0
+    own = false
+    in order shapes as one at s { when not own and ho_is_one(s, t) {
+        own = one.file == my.file or one.file < 0
+        when own or many == 0 { found = s }
+        many = many + 1
+    } }
+    when many > 1 and not own { found = -2 }
+    return found
+}
+def ho_zero_type() -> int {
+    which = ho_meant(my.at)
+    type = type_none
+    when which >= 0 { type = first_shape + which }
+    when which == -2 { type = ho_two }
+    return type
+}
+def ho_is_one(int s, int t) -> bool {       // spring, or physics_its_own_spring
+    tail = shapes.s.start + shapes.s.length - tokens.t.length
+    mark = tail - 9
+    found = same(shapes.s.start, shapes.s.length, tokens.t.start, tokens.t.length)
+    when shapes.s.length > tokens.t.length + 9 { found = part(source, mark, 9) == "_its_own_" and same(tail, tokens.t.length, tokens.t.start, tokens.t.length) }
+    return found
+}
+def ho_which_shape(int t) {
+    when count(complaint) == 0 {
+        my.trouble_line = tokens.t.line
+        count round below 2 {
+            many = 0
+            count s below count(shapes) { when ho_is_one(s, t) {
+                when many > 0 and round == 0 { add " and " to complaint }
+                when many > 0 and round == 1 { add " or " to complaint }
+                file = shapes.s.file
+                add part(source, files.file.start, files.file.length) to complaint
+                when round == 1 {
+                    add "." to complaint
+                    add part(source, tokens.t.start, tokens.t.length) to complaint
+                }
+                many = many + 1
+            } }
+            when round == 0 {
+                add " each have a layout '" to complaint
+                add part(source, tokens.t.start, tokens.t.length) to complaint
+                add "', so write which one: " to complaint
+            }
+        }
+    }
+}
+
+// What went wrong, with physics.spring for physics_its_own_spring
+def ho_say(int from, int long) {
+    k = from
+    repeat until k >= from + long {
+        is_mark = false
+        when k + 9 <= from + long { is_mark = part(complaint, k, 9) == "_its_own_" }
+        choose {
+            when is_mark {
+                add "." to out
+                k = k + 9
+            }
+            otherwise {
+                add complaint.k to out
+                k = k + 1
+            }
+        }
+    }
+}
+
+def add_homes() {
+    clear bad_shape
+    any = false
+    in order tokens as one at k where not any and one.kind == kind_keyword or one.kind == kind_name { when gv_is_file_mark(k) { any = true } }
+    when any and now.state != failed and count(complaint) == 0 {
+        ho_look()
+        when count(ho_layouts) > 0 {
+            file = -1
+            count k below count(tokens) {
+                when gv_is_file_mark(k) { file = k + 1 }
+                when is_name_token(k) and an_sign(k + 1, ".") { when ho_dotted(k) >= 0 { add ho_word(file, k + 2, k) to ho_asked } }
+            }
+            ho_name_all()
+            any = count(ho_asked) > 0
+            in order ho_layouts as one where one.is_new { any = true }
+            when any { ho_rewrite() }
+            when any and count(bad_shape) == 0 {
+                clear tokens
+                in order later as one { add one to tokens }
+            }
+        }
+    }
+}

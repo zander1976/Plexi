@@ -66,6 +66,7 @@ def trips_begin(module):
 
 
 def report(module):
+    from .errors import ITS_OWN
     from . import meaning
     from .checker import find_all
     out = []
@@ -77,7 +78,7 @@ def report(module):
                 copied.append(module.shown[name])
             continue
         count, each = group.count or 1, size_of(group.type, module.layouts)
-        out.append(f"{module.shown[name]}: {'inbox for ' if group.is_inbox else 'room for ' if group.is_room else ''}{count:,} {group.type}, {each} bytes each, {count * each:,} bytes, "
+        out.append(f"{module.shown[name]}: {'inbox for ' if group.is_inbox else 'room for ' if group.is_room else ''}{count:,} {group.type.replace(ITS_OWN, ".")}, {each} bytes each, {count * each:,} bytes, "
                    f"packed by {group.packing}{', on gpu' * group.on_gpu}"
                    f"{f', twice: load ... meanwhile reads into the other half, so {2 * count * each:,} bytes' * (name in ahead)}")
         start = 0

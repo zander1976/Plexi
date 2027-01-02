@@ -863,8 +863,7 @@ def has_files() -> bool {
 }
 
 def unfold_files() {
-    clear bad_shape
-    when now.state != failed and has_files() {
+    when now.state != failed and count(bad_shape) == 0 and has_files() {
         find_shapes()
         clear unfolded
         clear came_from

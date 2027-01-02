@@ -196,6 +196,13 @@ Inside a function, a plain name is a variable first. The file's memory is also f
 
 **Cost: medium.** `python/compiler/c_names.py`, `checker.py` (one list of names becomes one per file), `parser.py` (a dot in a type: `other.pair`), `givens.py`, `in_files.py`. `selfhost/compile.plexi` (the name lists), `in_files.plexi`, `to_c.plexi`.
 
+**Done, both compilers:** layouts. A file's own first, `other.pair` for another one's, also as a type. Words in, words out (`homes.py`, `homes.plexi`): only where names meet, the one of physics becomes
+`physics_its_own_spring` inside. Functions, constants and files were done before.
+
+**Left:** memory names that do not block variables. That is bigger: `x = 1` is the memory `x` today, so a variable `x` needs a way to say it is new, and the memory needs `my.x`. Inputs and the names of a
+loop could go first, because those are always new. But the steps before the checker (units, givens, points, blames, rates, picks) know a memory by its bare word, so each has to learn what is a
+variable where, in both compilers.
+
 **PLAN:** 231, 289, 295, 299, 304, 305.
 
 ---
@@ -469,6 +476,11 @@ use lora as layer by 12              // 12 copies, layer.3.learn()
 Each copy has its own memory. The compiler writes a copy per name, as 30a already does for a `file` given to a function. Nothing is a pointer.
 
 **Cost: large.** `python/compiler/in_files.py`, `c_names.py`, `givens.py`, `emit_c.py`, `emit_gpu.py`. `selfhost/in_files.plexi`, `givens.plexi`, `compile.plexi`, `to_c.plexi`. Build size grows with copies.
+
+**After names that belong to their file (5):** easier: a type may have a dot, and a copy `cart` of `state` can have layouts of its own, which get another name by themselves. Harder: then `cart.pair` and
+`cart_sampled.pair` are two types, so `cart_sampled.from_discrete(cart, ...)` cannot pass one to the other, and a bare `pair` in main is refused. So copies should share the layouts of the package
+(copy its memory and functions, not its `layout` lines), and `cart.pair` should mean that one. `homes.py` has to know which files are copies. C that a package brings has one memory and one name, so
+such a package cannot be copied yet.
 
 **PLAN:** 309, 226, 30a ("Left: a package for any layout as a whole").
 

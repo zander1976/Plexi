@@ -6,6 +6,7 @@ only one there is with that name; model.size is the constant size of the file mo
 """
 from .errors import CompileError
 from .lexer import Token
+from .homes import take_homes
 from .worked_out import with_constants_worked_out
 
 TYPES_BEHIND = ("name", "keyword")
@@ -197,9 +198,9 @@ def without_settings(tokens):
     return out
 
 
-def sizes_from_constants(words):
+def sizes_from_constants(words, same=None):
     """words: {file: tokens}. The same, with every size in memory made of constants as one whole number"""
-    words = with_constants_worked_out(settings_from_main(words))          # main first: what is worked out from its number comes out right too
+    words = with_constants_worked_out(settings_from_main(take_homes(words, same)))          # main first: what is worked out from its number comes out right too
     constants = constants_of(words)
     made = {}
     for file, tokens in words.items():

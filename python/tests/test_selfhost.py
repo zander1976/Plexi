@@ -3192,6 +3192,60 @@ def start() {
             with self.subTest(source=source):
                 self.assertIn(message, self.made(source))
 
+    HOMES = {"main": """layout spring { int n }
+layout bag { physics.spring far, spring near }
+table firm of physics.spring {
+    1.5
+    2.5
+}
+memory {
+    b = 20 spring
+    c = room for 30 physics.spring, packed by field
+    t = bag
+    beam = int
+    out = room for 2000 byte
+}
+def made(physics.spring s, spring m) -> physics.spring { return physics.spring(s.k + as_float(m.n)) }
+def one(layout thing) -> thing { return thing(3) }
+def all_of(many physics.spring all) -> float { return sum(all.k) }
+def start() {
+    each b as x at i { x = spring(i * 2) }
+    b.1 = spring(3)
+    s = made(physics.make(1.5), b.1)
+    add s to c
+    add physics.spring(2) to c
+    add firm.1 to c
+    t = bag(s, spring(4))
+    t.near = spring
+    none = spring
+    here = one(spring)
+    there = one(physics.spring)
+    each c as x at i { x = made(x, b.i) }
+    k = 0
+    each field of physics.spring as f at j { k = k + j + 1 }
+    beam = 7
+    other = physics.beam(5)
+    add "${s.k * 2} ${all_of(c) * 2} ${physics.stiff(s) * 2} ${t.far.k * 2} ${t.near.n} ${none.n} ${here.n} ${there.k * 2} ${k} ${beam} ${other.wide} " to out
+    tell physics physics.hit(2.5)
+    physics.update()
+    add "${physics.felt * 2}" to out
+    save out to "out" otherwise { stop "no" }
+}
+""", "physics": """layout spring { float k }
+layout beam { int wide }
+layout hit { float hard }
+memory { felt = float }
+when told hit as it { felt = felt + it.hard }
+def stiff(spring s) -> float { return s.k }
+def make(float k) -> spring { return spring(k) }
+def update() { }
+"""}
+
+    def test_layouts_of_their_file(self):
+        """main has a layout spring and memory called beam, and physics layouts with those names: physics.spring as a type everywhere, the same on every way"""
+        out = self.everywhere(self.HOMES)
+        self.assertEqual(out.decode(), "9 32 9 9 0 0 3 6 1 7 5 5")
+
     def test_lanes(self):
         """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""
         out = self.everywhere(LANES.replace("FAR", "0"))

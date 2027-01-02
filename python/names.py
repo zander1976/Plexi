@@ -103,10 +103,17 @@ def tokens_of(path, text):
     return lex(text, path)
 
 
+def tokens_or_none(path, text):
+    try:
+        return tokens_of(path, text)
+    except CompileError:                            # half a file
+        return []
+
+
 def is_copy_of(word, first):
     """A name that was written in another place by a step before: a function that takes a whole group gives its own a new name, but it stays where it was"""
-    place = getattr(first, "place", None)
-    return place is not None and getattr(word, "place", None) == place and getattr(word, "file", None) == getattr(first, "file", None)
+    place, other = getattr(first, "place", None), getattr(word, "place", None)
+    return place is not None and other == place and other.column == place.column and getattr(word, "file", None) == getattr(first, "file", None)
 
 
 def parsed(places, texts, same):
@@ -118,7 +125,7 @@ def parsed(places, texts, same):
             words[name] = words[name][:-1] + tokens_of(path, texts[path])
     sized = size_names(words)
     try:
-        words = pick(sizes_from_constants(words), same)            # sizes of constants, and what main sets of another file
+        words = pick(sizes_from_constants(words, same), same)            # sizes of constants, and what main sets of another file
     except CompileError as error:
         error.file = error.file or "main"
         raise
@@ -229,8 +236,7 @@ def look(path, now=None, leave_out=None):
             if not errors and stage is None:    # with a mistake in it, what comes after can be anything. Without one it is a mistake of ours
                 raise
         if checker:
-            notes += [replace(note, word=again) for again, first in same for note in notes if note.word is first or is_copy_of(note.word, first)]
-            keep(known, checker, notes, mended)
+            keep(known, checker, notes, mended, same)
         if errors and stage in (None, now_at) and (stage is None or stage == "reading"):
             known.mistakes += [mistake(error, places, texts) for error in errors]
         stage = stage or now_at
@@ -261,6 +267,11 @@ def look(path, now=None, leave_out=None):
             for t in tokens:
                 if t.kind == "name" and t.text in own and (int(t.line), t.line.column) not in found:
                     found[int(t.line), t.line.column] = Note(Word(t.text, path, t.line), "constant", t.text if file == "main" else f"{file}_{t.text}", own[t.text][1], False)
+    for path in known.names:                        # physics.spring is one word by then, and the editor still wants the file
+        for t, dot, name in zip(tokens := tokens_or_none(path, mended[path]), tokens[1:], tokens[2:]):
+            at = int(name.line), name.line.column
+            if t.kind == "name" and t.text in places and dot.text == "." and at in known.names[path] and known.names[path][at].what == "layout":
+                known.names[path].setdefault((int(t.line), t.line.column), Note(Word(t.text, path, t.line), "file", t.text, "", False))
     for path in places.get("main", []):             # constant pictures.most_dots = 1920 * 1080: gone before the compiler looks too
         try:
             tokens = tokens_of(path, mended[path])
@@ -341,7 +352,7 @@ def size_notes(checker, sizes):
     return notes
 
 
-def keep(known, checker, notes, texts):
+def keep(known, checker, notes, texts, same=()):
     known.checker = checker
     known.names, known.made, known.used = {}, {}, {}
     for name, program in checker.programs.items():
@@ -350,6 +361,7 @@ def keep(known, checker, notes, texts):
         for function in program.functions:
             if isinstance(function.name, Word) and any(p.is_many for p in function.params):
                 notes = notes + whole_groups(function, texts[function.name.file])
+    notes = notes + [replace(note, word=again) for again, first in same for note in notes if note.word is first or is_copy_of(note.word, first)]
     for note in notes:
         if note.what in LOCAL and not isinstance(note.of, Word):
             continue

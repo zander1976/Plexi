@@ -199,3 +199,21 @@ So a fixed size hurts less than we thought. `texts.cuts` could say 100 million, 
 **First step:** the C of both compilers asks the system for big memories when the program starts (`mmap`), and does not put them in the one block of C. Small ones stay, so their places stay plain numbers.
 Test: a program with 6 GB builds, takes a few MB, and gives the same bits; and the old programs are not slower (to measure when it is quiet). That also opens Qwen3 8B (4.6 GB). **Then:** `clear` of a big room gives its memory back,
 `load` reads straight into the room, and the sizes in `packages` and `selfhost` go up.
+
+### Ben's idea: `room for ?`, and the program says at the start how many it needs
+
+Not built, and the words are not settled. It is a and c together:
+
+```plexi
+memory { enemies = room for ? enemy }
+def start() {
+    need 5000 enemies              // a number, or what was counted in a file
+}
+```
+
+- Said once, before the first use. After that the room never moves and never grows, so views, rows and the GPU work as with a fixed size.
+- If the machine does not have it, the program says so at the start, and not in the middle. (A system can still promise more than it has: to try.)
+- Only the file that owns the memory says it, as with every other change. A package has a function for it.
+- What it costs: a place in memory is a plain number in the C today. Here it is looked up, and with `packed by field` each field starts at a place that depends on the size.
+  What is made from a memory (order, blames, `near by`) has to get its size from it too.
+- Without an operating system, and for a proof of time, the size has to be given when it is built.

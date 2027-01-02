@@ -7,12 +7,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+import where
 import play
 from compiler import read_files
 
 HERE = Path(__file__).resolve().parent.parent.parent
-GATENET = HERE / "examples/gatenet"
-HAS_DIGITS = (HERE / "examples/five/mnist/train-images-idx3").exists()
+GATENET = where.example("gatenet")
 
 GATES = {                                   # bit j of k is what gate k says when j = 2 a + b; the smooth forms of the paper
     0: lambda a, b: 0.0, 1: lambda a, b: 1 - (a + b - a * b), 2: lambda a, b: b - a * b, 3: lambda a, b: 1 - a,
@@ -119,7 +120,7 @@ class Gates(unittest.TestCase):
         one, many = re.search(r"77 one by one: (.*)\n", said).group(1), re.search(r"77 as bits: (.*)\n", said).group(1)
         self.assertEqual(one, many)
 
-    @unittest.skipUnless(HAS_DIGITS, "sh examples/five/get.sh")
+    @needs.digits
     def test_digits(self):
         """examples/gatenet short: bits and floats of 0 and 1 give the same votes, the Tsetlin machine as bits and as counters too,
         and one core gives what all cores give"""
@@ -127,7 +128,7 @@ class Gates(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             home = Path(name) / "gatenet"
             shutil.copytree(GATENET, home)
-            (Path(name) / "five").symlink_to(HERE / "examples/five")
+            (Path(name) / "five").symlink_to(needs.FIVE)
             for way in ([], ["-DPLEXI_THREADS=0"]):
                 program = build(home, "gatenet" + "".join(way).replace("-", "_").replace("=", ""), read_files(home), way)
                 done = subprocess.run([program, "short"], cwd=home, capture_output=True, text=True)

@@ -3,11 +3,11 @@ the GPU and our own compiler, and what it says is right: the particles find the 
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 from compiler import read_files
 
@@ -36,16 +36,14 @@ class Particles(unittest.TestCase):
             folder = Path(folder)
             alone = run(folder / "one", ["-DPLEXI_THREADS=0", "-DPLEXI_GPU=0"])
             self.assertEqual(run(folder / "all", ["-DPLEXI_THREADS=1", "-DPLEXI_GPU=0"]), alone)
-            if sys.platform == "darwin":
+            if needs.gpu():
                 self.assertEqual(run(folder / "gpu", ["-DPLEXI_GPU=1"]), alone)
             ours = folder / "ours"
             shutil.copytree(PARTICLES, ours)
             built = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if built.returncode == 0:
-                said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual((said.stdout, (ours / "particles.svg").read_bytes()), alone)
-            else:
-                print("our own compiler does not build examples/particles yet:", (built.stdout + built.stderr)[-500:], file=sys.stderr)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual((said.stdout, (ours / "particles.svg").read_bytes()), alone)
 
         table = rows(alone[0])
         self.assertEqual(len(table), 60)

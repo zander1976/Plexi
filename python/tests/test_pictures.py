@@ -215,8 +215,8 @@ class Pictures(unittest.TestCase):
             self.assertEqual(got, resized(dots, wide, high, to_wide, to_high))
             if (to_wide, to_high) == (23, 17):
                 self.assertEqual(got, dots)
-            opencv = HERE / ("opencv_%dx%d.raw" % (to_wide, to_high))
-            if opencv.exists():
+            if (to_wide, to_high) in ((9, 13), (40, 31)):           # what OpenCV made of them is in pictures/
+                opencv = HERE / ("opencv_%dx%d.raw" % (to_wide, to_high))
                 self.assertLessEqual(max(abs(a - b) for a, b in zip(got, opencv.read_bytes())), 1)
 
     def test_keep(self):

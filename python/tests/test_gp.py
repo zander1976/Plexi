@@ -168,12 +168,10 @@ class Example(unittest.TestCase):
             ours = folder / "ours" / "gp"
             shutil.copytree(EXAMPLE, ours, ignore=shutil.ignore_patterns("*.svg"))
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode == 0:
-                own = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual(own.returncode, 0, own.stderr)
-                self.assertEqual((own.stdout, (ours / "made_up.svg").read_bytes(), (ours / "co2.svg").read_bytes()), alone)
-            else:
-                print("\nour own compiler could not build examples/gp:\n" + (done.stdout + done.stderr)[-2000:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            own = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual(own.returncode, 0, own.stderr)
+            self.assertEqual((own.stdout, (ours / "made_up.svg").read_bytes(), (ours / "co2.svg").read_bytes()), alone)
         said = alone[0]
         compiler, steps = [float(x) for x in re.findall(r"(?:by the compiler|by two small steps)\s+(-?\d+\.\d+)", said)]
         self.assertAlmostEqual(compiler, steps, delta=1e-4 + 1e-4 * abs(compiler))

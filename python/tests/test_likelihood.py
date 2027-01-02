@@ -36,10 +36,8 @@ class Likelihood(unittest.TestCase):
             ours = folder / "ours"
             shutil.copytree(HERE / "examples/likelihood", ours)
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode == 0:
-                self.assertEqual(subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True).stdout, said)
-            else:
-                print("our own compiler did not build examples/likelihood:", (done.stdout + done.stderr)[-400:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True).stdout, said)
 
         # 1. Poisson: the top is the mean, and 1 / information is mean / n
         rate, rate_u = numbers(said, "one rate, Newton with d2")

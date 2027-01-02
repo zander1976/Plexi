@@ -2,12 +2,12 @@
 that zlib reads"""
 import struct
 import subprocess
-import sys
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
+import needs
 import play
 from compiler import read_files
 
@@ -45,7 +45,7 @@ def png_dots(data):
 class Light(unittest.TestCase):
     def test_a_picture(self):
         """The cores and the GPU make the same 8 paths a dot, the tree has the leaves it should, and the picture is not black"""
-        said, wrong, png, raw = run(["-DPLEXI_GPU=1"] if sys.platform == "darwin" else [])
+        said, wrong, png, raw = run(["-DPLEXI_GPU=1"] if needs.gpu() else [])
         self.assertEqual(wrong, "")
         lines = said.split("\n")
         self.assertEqual(lines[0], "160 by 100, 1500 balls in a tree of 512 leaves, 8 paths a dot")
@@ -67,7 +67,7 @@ class Light(unittest.TestCase):
         alone = run(["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"])[2:]
         all_cores = run(["-DPLEXI_GPU=0", "-DPLEXI_THREADS=1"])[2:]
         self.assertEqual(alone, all_cores)                          # the PNG, and every bit of the floats behind it
-        if sys.platform == "darwin":
+        if needs.gpu():
             self.assertEqual(alone, run(["-DPLEXI_GPU=1"])[2:])
 
 

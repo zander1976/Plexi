@@ -9,11 +9,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+import where
 import play
 from compiler import read_files
 
 HERE = Path(__file__).resolve().parent.parent.parent
-EXAMPLE = HERE / "examples/kan"
+EXAMPLE = where.example("kan")
 
 # Heights, slant and grid of one curve, and a KAN of 1 -> 2 -> 1 to ask the way back. page.number prints 7 digits behind the point
 PROBE = """use kan
@@ -355,7 +357,7 @@ class Example(unittest.TestCase):
         self.assertIn(("height m", "a line"), edges)
         self.assertIn(("speed m/s", "a square"), edges)
 
-    @unittest.skipUnless((HERE / "examples/five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_a_kan_head_learns_digits(self):
         """Experiment B, short: the conv net with a KAN head learns 3 rounds of 40 batches, and knows most of 2,000 digits"""
         with tempfile.TemporaryDirectory() as folder:

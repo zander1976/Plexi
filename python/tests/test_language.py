@@ -4769,9 +4769,8 @@ def update() { tell bank hurt(1) }
         """Every game in examples, with in each file the contract that it really has."""
         from compiler import read_files, understand
         from contract import written
-        for game in sorted(p for p in (Path(__file__).resolve().parent.parent.parent / "examples").iterdir() if (p / "main.plexi").exists()):
-            if game.name == "detector" and not (game / "model.plexi").exists():
-                continue                                # made of a model that is not part of Plexi: examples/detector/get.sh
+        from needs import examples
+        for game in (path for path in examples() if path.is_dir()):
             with self.subTest(game=game.name):
                 files = read_files(game)
                 real = understand(files).contracts

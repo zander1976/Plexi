@@ -3,11 +3,11 @@ street, with a Strouhal number near 0.2. The same bits on one core, all cores, t
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 from compiler import read_files
 
@@ -90,7 +90,7 @@ class Fluid(unittest.TestCase):
     def test_the_same_bits_everywhere(self):
         """One core, all cores and the GPU: the same lift at every look, and the same bits in every cell"""
         self.assertEqual(without_time(run(["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"])[0]), without_time(self.said))
-        if sys.platform == "darwin":
+        if needs.gpu():
             self.assertEqual(without_time(run(["-DPLEXI_GPU=1"])[0]), without_time(self.said))
 
     def test_both_compilers(self):

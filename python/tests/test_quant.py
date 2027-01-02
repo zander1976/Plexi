@@ -5,11 +5,11 @@ import math
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 from compiler import read_files
 
@@ -45,7 +45,7 @@ class Quant(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pages = {}
-        ways = WAYS if sys.platform == "darwin" else {k: v for k, v in WAYS.items() if k != "the GPU"}
+        ways = WAYS if needs.gpu() else {k: v for k, v in WAYS.items() if k != "the GPU"}
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             home = folder / "quant"

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 from compiler import CompileError, clock, compile_text, read_files, understand
 from play import HERE
 from read import play, read
@@ -123,10 +124,8 @@ def listen() { place = raylib.mouse()
 
     def test_every_example(self):
         """Every game reads as a story. A program that is not a game says so, and points to ./plexi run"""
-        for path in sorted((HERE / "examples").iterdir()):
-            if path.name == "detector" and not (path / "model.plexi").exists():
-                continue                                # made of a model that is not part of Plexi: examples/detector/get.sh
-            if (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
+        for path in needs.examples():
+            if path.is_dir() or path.name in ("swarm.plexi", "pong.plexi"):
                 with self.subTest(game=path.name):
                     try:
                         story = read(path, 3)

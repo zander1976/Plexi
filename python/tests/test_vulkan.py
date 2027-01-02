@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import selfhost
 from compiler import read_files
 from test_gpu import MOVES, THINGS
@@ -63,7 +64,7 @@ class Vulkan(unittest.TestCase):
         return out
 
     def look_at(self, text, folder):
-        if VAL:
+        if VAL or needs.left_out("spirv-val of Khronos: it is not here"):
             (folder / "program.spv").write_bytes(selfhost.written(self.to_spirv, text, "program.spv"))
             said = subprocess.run([VAL, "--target-env", "vulkan1.1", str(folder / "program.spv")], capture_output=True, text=True)
             self.assertEqual(said.stdout + said.stderr, "")

@@ -43,11 +43,9 @@ class Orbits(unittest.TestCase):
             ours = folder / "ours"
             shutil.copytree(HERE / "examples/orbits", ours)
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode == 0:
-                said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual(said.stdout, alone)
-            else:
-                print("our own compiler could not build examples/orbits:", (done.stdout + done.stderr)[-2000:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual(said.stdout, alone)
         rows = self.rows(alone)
         self.assertEqual(len(rows), 6, alone)
         for table in (0, 1):

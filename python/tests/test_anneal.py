@@ -163,8 +163,7 @@ class Example(unittest.TestCase):
             ours = folder / "anneal"
             shutil.copytree(EXAMPLE, ours)
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode:
-                self.skipTest("our own compiler cannot build it yet: " + (done.stdout + done.stderr)[-400:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             own = subprocess.run([folder / "ours.program", "quick"], cwd=ours, capture_output=True, text=True)
             self.assertEqual(own.returncode, 0, own.stderr)
             self.assertEqual(without_times(own.stdout), without_times(self.said))

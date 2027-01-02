@@ -38,11 +38,9 @@ class Lyapunov(unittest.TestCase):
             ours = folder / "ours"
             shutil.copytree(EXAMPLE, ours, ignore=shutil.ignore_patterns("*.svg"))
             built = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if built.returncode == 0:
-                said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual((said.stdout, (ours / "region.svg").read_bytes()), alone)
-            else:
-                print("our own compiler does not build examples/lyapunov yet:", (built.stdout + built.stderr)[-400:])
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual((said.stdout, (ours / "region.svg").read_bytes()), alone)
         said = alone[0]
         c = number_after(said, "c, the largest level")
         self.assertGreater(c, 0)

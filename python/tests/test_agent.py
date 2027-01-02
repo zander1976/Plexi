@@ -6,12 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import where
 import play
 from compiler import read_files
 from test_talker import qwen
 
 HERE = Path(__file__).parents[2]
-TALKER = HERE / "examples/talker"
+TALKER = where.example("talker")
 
 # A model with the same names as examples/talker/brain.plexi, words.plexi and store.plexi. Its words are bytes, and it says what script.txt says,
 # one reply after another: a line ---- is the end of one (<|im_end|>). When it is stopped in the middle of a reply, the rest of that one is never said.

@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+
 HERE = Path(__file__).resolve().parent.parent.parent
 
 
@@ -65,9 +67,7 @@ class FrontDoor(unittest.TestCase):
         self.assertIn("raylib", self.plexi("packages").stdout)
 
     def test_every_example(self):
-        for game in sorted((HERE / "examples").iterdir()):
-            if game.name == "detector" and not (game / "model.plexi").exists():
-                continue                                # its model.plexi is made of a model that is not part of Plexi: get.sh
+        for game in needs.examples():
             self.assertIn("Nothing is wrong", self.plexi("check", game).stdout, game)
 
 

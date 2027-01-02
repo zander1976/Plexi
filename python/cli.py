@@ -33,6 +33,7 @@
 
 Also there: choices contest evolve fuzz improve lessons machine measure read package. With only a name they say how they work.
 """
+import re
 import runpy
 import subprocess
 import sys
@@ -216,7 +217,7 @@ def test(names):
     every = sorted(p.stem[5:] for p in TESTS.glob("test_*.py"))
     names = names or ["quick"]
     wanted = {"quick": QUICK, "timing": TIMING, "all": every, "calm": [n for n in every if n not in TIMING]}.get(names[0], names)
-    bad = []
+    bad, total, empty = [], 0, []
     for name in wanted:
         if name not in every:
             print(f"there is no test {name}. There are: {', '.join(every)}")
@@ -225,14 +226,29 @@ def test(names):
         extra = names[1:] if names[0] == name else []
         if extra:
             wanted[1:] = []
-        done = subprocess.run([sys.executable, str(TESTS / f"test_{name}.py"), *extra], capture_output=True, text=True, cwd=HERE, env={**__import__("os").environ, "PYTHONPATH": str(PYTHON)})
-        print("good" if done.returncode == 0 else "NOT GOOD")
+        done = subprocess.run([sys.executable, str(PYTHON / "testing.py"), str(TESTS / f"test_{name}.py"), *extra], capture_output=True, text=True, cwd=HERE, env={**__import__("os").environ, "PYTHONPATH": str(PYTHON)})
+        skipped, notes = not_tested(done.stderr)
+        ran = re.search(r"^Ran (\d+) tests? in ", done.stderr, re.M)
+        nothing = ran and skipped >= int(ran.group(1))
+        total += skipped
+        empty += [name] * bool(nothing)
+        print("NOT GOOD" if done.returncode else "NOTHING WAS TESTED, all of it was skipped" if nothing else f"good, but {skipped} skipped" if skipped else "good")
+        print("".join(f"           {note}\n" for note in notes), end="")
         if done.returncode:
             bad.append(name)
             print(done.stdout[-3000:] + done.stderr[-3000:])
         if extra:
             break
+    if total:
+        print(f"\n{total} {'test was' if total == 1 else 'tests were'} skipped, for the reasons above." + (f" Nothing at all was tested of: {', '.join(empty)}" if empty else ""))
     return len(bad)
+
+
+def not_tested(said):
+    """(how many tests were skipped, [what was not tested and why]), from what testing.py and tests/needs.py say"""
+    skips = re.findall(r"^skipped: (\d+) (.*)$", said, re.M)
+    left = dict.fromkeys(re.findall(r"^left out: (.*)$", said, re.M))
+    return sum(int(n) for n, _ in skips), [f"skipped {n}: {why}" for n, why in skips] + [f"left out of a test: {why}" for why in left]
 
 
 def main():

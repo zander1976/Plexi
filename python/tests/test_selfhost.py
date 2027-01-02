@@ -22,7 +22,7 @@ import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
-from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG
+from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG, MATRICES, MATRICES_MOON, MATRICES_SAY, MATRICES_WRONG
 from test_language import CONV, habit_sources
 
 KNOWS_VULKAN = selfhost.vulkan()
@@ -3127,6 +3127,32 @@ def start() {
         self.assertEqual(self.everywhere({"main": GIVEN_TABLES, "lab": GIVEN_TABLES_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), GIVEN_TABLES_SAY)
         self.everywhere(self.TABLES_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
         self.assertGreater(len(selfhost.written(selfhost.spirv_writer(self.b), self.made(self.TABLES_ON_CARD), "program_spirv.h")), 1000)
+
+    MATRIX_ON_CARD = """memory {
+    w = 2 by 2 float, on gpu
+    xs = 64 vec3, on gpu
+    out = room for 4000 byte
+}
+def start() {
+    c = 0.8
+    each xs as x at i { x = vec3(as_float(i), 1, 0) }
+    w = [c, -0.6; 0.6, c]
+    w = [w.1.1, w.1.0; w.0.1, w.0.0]
+    each xs as x { x = vec3(w.0.0 * x.x + w.0.1 * x.y, w.1.0 * x.x + w.1.1 * x.y, 1) }
+    in order xs as x { add "${as_bits(x.x)} ${as_bits(x.y)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_matrices(self):
+        """A = [0, 1; -k / m, -c / m]: the same everywhere, a slope reads it, and so does the card"""
+        self.assertEqual(self.everywhere({"main": MATRICES, "moon": MATRICES_MOON}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), MATRICES_SAY)        # run.plexi has no doubles
+        self.everywhere(self.MATRIX_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+
+    def test_what_matrices_refuse(self):
+        for source, message in MATRICES_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message, self.made(source))
 
     def test_what_tables_refuse(self):
         for source, message in GIVEN_TABLES_WRONG:

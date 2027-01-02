@@ -137,7 +137,7 @@ def has_own(tokens, begins, ends, word):
         if k < closes:
             if is_name(before) and (k + 1 == closes or is_symbol(after, ",")):
                 return True
-        elif is_symbol(after, "=") or is_name(before) and before.text in ("as", "at", "count", "for") and not is_symbol(after, "."):
+        elif is_symbol(after, "=") and not is_symbol(tokens[k + 2], "[") or is_name(before) and before.text in ("as", "at", "count", "for") and not is_symbol(after, "."):
             return True
         elif deep == 0 and is_symbol(before, ",") and not is_symbol(after, "."):        # each cells as c at y, x
             return True

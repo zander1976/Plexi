@@ -15,6 +15,7 @@ KEYWORDS = {"layout", "memory", "def", "return", "remove", "where", "sum", "pack
 ALWAYS = {"and", "or", "not", "where", "when", "otherwise", "return", "layout", "memory", "def", "constant", "choose"}
 LIKE_CALLS = {"count", "part", "sum", "add", "expects", "promises"}       # with a ( behind them these are never a function of yours
 SYMBOLS = ["->", "<=", ">=", "==", "!=", "{", "}", "(", ")", ",", ".", "=", "+", "-", "*", "/", "<", ">", "'"]
+NO_END = "this [ has no ]"
 
 
 class Place(int):
@@ -79,13 +80,24 @@ def lex(source, file=None):
         lines.pop()             # the last line break ends a line, it does not start one
     tokens = []
     depth = 0                   # inside ( ) a line break means nothing
+    square = None               # the [ of a matrix, A = [0, 1; 2, 3], and how deep it is. Anywhere else a [ is another language
     for line, text in enumerate(lines, start=1):
         at = 0
         while at < len(text) and not text.startswith("//", at):
             if text[at] in " \t\r":
                 at += 1
                 continue
-            token = read_token(text, at, Place(line, at, file=file), tokens)
+            token = None
+            if text[at] == "[" and square is None and tokens and tokens[-1].kind == "symbol" and tokens[-1].text == "=" and text[at + 1:at + 2] != "]":
+                token, square = Token("symbol", "[", Place(line, at, file=file)), (line, depth)
+                depth += 1
+            elif square and text[at] in "];" and depth == square[1] + 1:
+                token = Token("symbol", text[at], Place(line, at, file=file))
+                if text[at] == "]":
+                    depth, square = square[1], None
+            elif square and text[at] in "{}":
+                raise CompileError(square[0], NO_END)
+            token = token or read_token(text, at, Place(line, at, file=file), tokens)
             token.line.length = len(token.text) + (2 if token.kind == "text" else 0)        # 2 for the quotes
             if file and token.kind in ("name", "keyword"):
                 token.text = Word(token.text, file, token.line)
@@ -95,6 +107,8 @@ def lex(source, file=None):
             at += token.line.length
         if depth <= 0:
             tokens.append(Token("newline", "end of line", Place(line, len(text), file=file)))
+    if square:
+        raise CompileError(square[0], NO_END)
     tokens.append(Token("end", "end of file", Place(len(lines) + 1, file=file)))
     return tokens
 

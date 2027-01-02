@@ -383,7 +383,7 @@ def gv_has_own(int begins, int ends, token name) -> bool {
             is_sign = is_token(k - 1, "as") or is_token(k - 1, "at") or is_token(k - 1, "count") or is_token(k - 1, "for") or deep == 0 and is_token(k - 1, ",")
             choose {
                 when k < closes { when is_name_token(k - 1) and (k + 1 == closes or is_token(k + 1, ",")) { found = true } }
-                otherwise { when is_token(k + 1, "=") or is_sign and not is_token(k + 1, ".") { found = true } }
+                otherwise { when is_token(k + 1, "=") and not is_token(k + 2, "[") or is_sign and not is_token(k + 1, ".") { found = true } }
             }
         }
     }

@@ -14,9 +14,13 @@ Steps 1, 3 and 4 below, and one helper of step 2. In python/compiler/givens.py a
 - A given function in the `( )` of another one, `f(a, f(b, 1))`, and the slope of one, `d f(a, x) / d x`, work now, for `def` too. Ours also finds the end of `for j` in a table of another file, or with a constant as its size.
 - packages/state: `dot_turned` takes two tables. The 12,040 numbers that the tests of state and smoother read are the same to the last bit. `dot` and `turned_dot` stay: they also get one long row, `column`, and `linear.inverse`.
 
+- `A = [0, 1; 2, 3]` (step 6), in python/compiler/matrices.py and selfhost/matrices.plexi, right behind the givens. Each number goes through a small function `as_it_is_double` into a variable, so a `0` is a
+  double by the rules of today, and then all of them into `A`. The price: a unit in a place is not checked against the unit of `A`. Memory with one side is refused. A `[` only gets through the lexers right
+  behind a `=`, so `a[i]`, `[]` and `;` say what they always said. The tests are `test_matrices` and `test_what_matrices_refuse`, and the two lexers agree on random text with `[`, `]` and `;` in it.
+
 What we know now about the questions marked [A]: a slope sees an ordinary table, as hoped. Blame does not go into a function that reads the weight itself, and a table changes nothing about that.
 
-Left: `into` for a table (5), and the matrix in one line (6 and 7). The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
+Left: `into` for a table (5), and the matrix for a package (7). The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
 Not tried: Vulkan on a real card. The SPIR-V is written, but there was no MoltenVK on this Mac.
 
 ## Today: where the sides are lost

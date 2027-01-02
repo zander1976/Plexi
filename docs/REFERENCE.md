@@ -1745,6 +1745,17 @@ back views, where something begins and how many bytes it has, as `part` does. So
 - **`load given from arguments`** has the words the program was started with, each with a newline behind it: `./plexi run prog.plexi a b`, `./prog a b` for the C of
   `selfhost/build.sh`, or behind the folder for WebAssembly. None is fine too, and then `given` is empty. If they do not fit, `otherwise` runs. They can only be read.
 
+## A matrix in one line
+
+Memory with rows and columns can be filled as it is written on paper, rows by `;` and numbers by `,`:
+
+    memory { A = 2 by 2 double }
+    def start() { A = [0, 1; -k / m, -c / m] }
+
+Each place has maths in it, and a line may break inside the `[ ]`. Every number is worked out before the first one is written, so `A = [A.1.0, A.1.1; A.0.0, A.0.1]` swaps the rows. The sides
+have to be those of `A`, and the numbers fit by the same rules as `A.0.0 = ...`: a plain `0` is fine in a double, a float in a variable is not, and a unit inside is not checked. Only for `double`,
+`float` and `int`, memory with two sides, and a file fills only its own. Anywhere else a `[` is still not Plexi: it is `a.i`, not `a[i]`.
+
 ## Something given to a function
 
 A function, a file, a layout or a table can be given by its name. The function says what it wants with `def`, `file`, `layout` or `table`:

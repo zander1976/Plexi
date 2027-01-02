@@ -684,6 +684,7 @@ def lexer_words() {
     choose {
         when now.trouble == text_open { add "this text has no closing quote" to complaint }
         when now.trouble == text_strange { add "text can only hold plain characters for now" to complaint }
+        when now.trouble == square_open { add "this [ has no ]" to complaint }
         when now.trouble == bad_name {
             last = count(tokens) - 1
             add "'" to complaint
@@ -8159,6 +8160,7 @@ def compile(text from, text into) {
     add_answers()
     add_givens()
     add_fields()
+    add_matrices()
     add_units()
     add_colors()
     add_blocks()

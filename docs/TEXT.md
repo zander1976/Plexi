@@ -1,6 +1,6 @@
 # Text, so that Plexi can make its own tools
 
-*1 January 2027. A design; nothing here is built. **(V)**: run or counted today. **(A)**: assumed. For [PLAN](PLAN.md) 30b, 97 to 104 and [NEXT](NEXT.md) 9 and 10.*
+*1 January 2027. A design; nothing here is built. What Ben settled, and dynamic memory, are at the end. **(V)**: run or counted today. **(A)**: assumed. For [PLAN](PLAN.md) 30b, 97 to 104 and [NEXT](NEXT.md) 9 and 10.*
 
 ## What everybody takes for granted
 
@@ -112,18 +112,18 @@ A full room stops the program, with line and size (V). Keep that: a text cut sho
 add name, ": ${n}" to label otherwise { add "..." to short }
 ```
 
-**How:** the pass counts how long it gets, and compares that with the room. **Cost:** small. And `--rooms` says how full each room got, so a size is no guess.
+**How:** the pass counts how long it gets, and compares that with the room. **Cost:** small. Ben: this is the start, see the end of this page. And `--rooms` says how full each room got, so a size is no guess.
 
 ## What python/fuzz.py needs
 
 | It does | In Plexi | There? |
 |---|---|---|
-| luck from a seed | `luck(seed, k)`, and `k` goes up | yes, with other programs for the same seed |
+| luck from a seed | `luck(seed, k)`, and `k` goes up | yes, and it makes its own programs (settled) |
 | forms with holes, in a tree (`E`, `S`) | rows: a form, and the rows inside. A pile writes them | needs `table of text` |
 | names in scope, lists that grow | rooms | yes; shorter with views |
 | make it small: take away, try, put back | a row has `is_gone`. Putting back is one bool, easier than in Python | yes |
 | files | `save` and `load`. New: make, empty and list a folder; is it there; how new | `packages/shell`, PLAN 100 |
-| run `cc`, `node`, our compilers | `shell.run(words, 60, "said")`: one word a line, as `arguments` has them. It answers with the exit code, or that it took too long. What it said is a file | `packages/shell`, PLAN 97. A tiny one worked (V) |
+| run `cc`, `node`, our compilers | `shell.run(words, 60, "said")`: one word a line, as `arguments` has them. The words go in as `many byte`. It answers with the exit code, or that it took too long. What it said is a file | `packages/shell`, PLAN 97. A tiny one worked (V) |
 | 3 at a time | `shell.begin(...)`, and `shell.wait()` says which one ended | `packages/shell` |
 | Python's compiler and slow machine | a script of some 40 lines (A) that does one way | no |
 | are the bytes the same (sha256) | `part(a, ...) == part(b, ...)` | yes |
@@ -146,8 +146,56 @@ Files and running are a package with C, and not words of the language: only tool
 
 **Is ours better?** After step 5, count: lines against 653, rooms that were too small in 1,000 programs, and mistakes the compiler caught. More than 1,000 lines, or sizes changed more than twice: then the usual way won, and this page says so.
 
-## Questions for Ben
+## Settled by Ben (1 January 2027)
 
-1. **Does a full room stop the program, unless the line says `otherwise`?** I would say yes.
-2. **Is a map a room that is `named by` a text, and not a new kind of memory?** I would say yes: one thing less to learn.
-3. **May the fuzzer in Plexi make other programs than Python's for the same seed?** I would say yes. The same ones need a copy of Python's random numbers, and `fuzz_found` is the better test.
+1. **A full room stops the program, unless the line says `otherwise`.** This is a start: "we will start with stopping and work up to a real solution." The next section is the first step to that.
+2. **Looking up by name is ordinary memory, `named by` a text.** No new kind of memory.
+3. **The fuzzer in Plexi makes its own programs.** Python's stays as it is, and `fuzz_found` is the test for both.
+4. **A text never ends with a \0.** It is where it begins and how long it is, in UTF-8. A \0 is a byte like any other.
+
+**Does 4 hold? Inside Plexi, yes; where text leaves it, not yet.** Tried with `ab\0cd` (V). `==`, `count`, `part`, `add` and what `save` writes take all 5 bytes, in both compilers. `page.print` too (read, not run). These cut it or break:
+
+| Where | What happens | What it should do |
+|---|---|---|
+| A file name, in the C of our own compiler (`piece_bytes_`, selfhost/runtime.h:287) | **the worst:** `save` writes to the name before the \0, another file, and says it is fine. `load` reads that one | run `otherwise`, as the C of Python's compiler does (files.c:28) |
+| The same, `save` in the slow machine (vm.py:471) and WebAssembly (host.js) | Python breaks with a ValueError; with jsc the program goes on and fails at its end | `otherwise` |
+| `stop why`, in the C of both (emit_c.py:1469, runtime.h:216) | says `ab`. The slow machine and WebAssembly say all of it | write so many bytes, not `%.*s` |
+| A `text` that goes to C (`for_outside_`, emit_c.py:142, runtime.h:257): words of raylib, `net.open`, running a program | C sees 2 of 5 bytes. And more than 1,000 bytes stops the program | give C where and how long, as `many byte all` does now |
+
+A file name and the words of a program cannot have a \0 in any system we know, so `shell.run` says no to one. It takes its words as `many byte`, so the 1,000 is no limit. The other `strlen` are on names that we or the system made.
+And nobody checks that bytes from a file are good UTF-8: `texts.is_utf8` can be asked.
+
+## "Can we have dynamic memory, do we want it?"
+
+**We have most of it already, and did not know.** On this Mac, memory that nobody touched is not there. Measured with `ps` and `/usr/bin/time -l`, one run each, built by Python's compiler (V):
+
+| Program | On paper | Really, after start |
+|---|---|---|
+| 1,000 bytes | 1 KB | 1.6 MB |
+| `use texts` with one `split` / `use pictures`, nothing opened | 61 MB / 557 MB | 1.6 MB / 1.6 MB |
+| 2 GB, never touched | 2 GB | 1.7 MB |
+| 2 GB, one byte written in each 4 KB of the first 200 MB | 2 GB | 202 MB. **Only reading them: the same** |
+| a room of 2 GB, and a file of 10 MB loaded | 2 GB | 22 MB with Python's compiler (the file is there twice), 12 MB with ours |
+| the same, then `clear` | 2 GB | 22 and 12 MB: nothing goes back |
+| 6 GB | | does not link, in both |
+| plain C: 64 GB asked from the system with `mmap`, 200 MB touched, then given back | 64 GB | 1.7, 202, 1.7 MB, and the place is the same |
+
+So a fixed size hurts less than we thought. `texts.cuts` could say 100 million, and `unfolded` (4 MB) 400 MB, for nothing. What does hurt: 4 GB for all memory together; memory that never goes back; and a number somebody has to guess.
+
+| | a. Size known at the start: `room for what is in "sales.csv"` | b. Grows in steps, when told, and may move | **c. Address space for the most, real memory when touched** | d. A heap |
+|---|---|---|---|---|
+| All memory has a name | yes, the size is not in the source | yes | yes, and the size too | no |
+| The same bits | yes | yes | yes, until the machine is full | yes, if no address is ever looked at |
+| Views of text | safe, it never moves | none may be open when it grows | **safe, it never moves** | needs counting, or an owner for each |
+| `on gpu` | one buffer, made at the start | a new buffer each step | works: Metal took 2 GB untouched, and 1,000 numbers written by the card made it 180 MB. 30 GB is the most for one buffer here (V). A card with its own memory needs all of it (A) | no |
+| No operating system | no files, so no | maybe, but then twice the room for a moment | the most is the real size, and the compiler says if it fits | no: it can break up and fail late |
+| Proof of time | with n for the size | the step that grows is as long as the copy | yes, but the first touch is slower: touch it all before the first tick (A) | no |
+| Where it is best | a file of 20 GB, and it says at the start that it does not fit | WebAssembly | nearly everything we have | many things that come and go in any order: a browser, an editor with 1,000 files |
+
+**Honestly against c:** you find out late that the machine is full, in the middle and not at the start; the Mac then goes slow, and Linux may end the program (A). A hash table touches its places all over, so its size has to follow how many there are, not the most. What Windows does, and what `save everything`, the tape and the slow machines do with a huge room, was not tried.
+
+**I recommend c, and not b or d.** The words do not change: a room has a name and a most, and the most can be big. a can come later, for files that are bigger than any guess.
+
+**First step:** the C of both compilers asks the system for big memories when the program starts (`mmap`), and does not put them in the one block of C. Small ones stay, so their places stay plain numbers.
+Test: a program with 6 GB builds, takes a few MB, and gives the same bits; and the old programs are not slower (to measure when it is quiet). That also opens Qwen3 8B (4.6 GB). **Then:** `clear` of a big room gives its memory back,
+`load` reads straight into the room, and the sizes in `packages` and `selfhost` go up.

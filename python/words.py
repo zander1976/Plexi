@@ -3,7 +3,7 @@
 # word: (how it is written, what it does)
 WORDS = {
     # What a file is made of
-    "layout": ("layout orc { vec3 place, int health }", "What one thing is made of. All files know it."),
+    "layout": ("layout orc { vec3 place, int health }", "What one thing is made of. All files know it: if another file has one with this name too, that one is `other.orc`."),
     "file": ("file layout head { 4 byte magic = \"PACK\", int version = 29 }", "How something looks in a file, byte for byte. Read it with `read head from bytes at 0`. What `=` says is checked."),
     "skip": ("skip 12", "In a file layout: so many bytes here are not for us."),
     "memory": ("memory { orcs = room for 500 orc }", "Everything this file remembers. Everyone can read it, only this file can change it. `memory level { }` is gone with `clear level`, and `memory step { }` is empty again each turn."),

@@ -112,8 +112,8 @@ def tokens_or_none(path, text):
 
 def is_copy_of(word, first):
     """A name that was written in another place by a step before: a function that takes a whole group gives its own a new name, but it stays where it was"""
-    place = getattr(first, "place", None)
-    return place is not None and getattr(word, "place", None) == place and getattr(word, "file", None) == getattr(first, "file", None)
+    place, other = getattr(first, "place", None), getattr(word, "place", None)
+    return place is not None and other == place and other.column == place.column and getattr(word, "file", None) == getattr(first, "file", None)
 
 
 def parsed(places, texts, same):

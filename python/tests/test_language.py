@@ -2269,6 +2269,39 @@ constant step = 3
         refuses(self, {"def f() { leave }": "here is none to leave", "memory { a = 3 int }\ndef f() { each a as x { leave } }": "here is none to leave",
                        "def f() { count i below 3 {\n leave\n b = 1\n } }": "must be the last line"})
 
+    def test_layouts_of_their_file(self):
+        """A file's own layout first, and physics.spring for the one of another file. What is refused, in both compilers. test_selfhost runs it everywhere"""
+        import selfhost
+        from compiler import middle, understand
+        spring = "layout spring { float k }\ndef stiff(spring s) -> float { return s.k }\n"
+        three = {"physics": spring, "other": spring}
+        which = "other and physics each have a layout 'spring', so write which one: other.spring or physics.spring"
+        wrong = [({"main": "memory { b = spring }", **three}, which), ({"main": "def f(spring s) -> float { return s.k }", **three}, which),
+                 ({"main": "def f() { b = spring(2) }", **three}, which), ({"main": "def f() { b = spring }", **three}, which), ({"main": "layout bag { spring one }", **three}, which),
+                 ({"main": "layout spring { int n }\ndef f() { a = physics.stiff(spring(2)) }", "physics": spring}, "expected physics.spring but this is spring"),
+                 ({"main": "layout spring { int n }\ndef f(spring s) -> float { return physics.stiff(s) }", "physics": spring}, "expected physics.spring but this is spring"),
+                 ({"main": "layout spring { int n }\nlayout spring { int m }", "physics": spring}, "already taken"),
+                 ({"main": "memory { a = physics.sprong }", "physics": spring}, None), ({"main": "outside c { def f(spring s) }\nlayout spring { int n }", "physics": "outside d { def g(spring s) }\n" + spring}, None)]
+        fine = [{"main": "def spring(int n) -> int { return n }\ndef f() -> float {\n a = spring(2)\n b = physics.spring(1.5)\n return b.k }", "physics": spring},
+                {"main": "memory { a = physics.spring\n b = other.spring }\ndef f() { a = physics.spring(1) }", **three},
+                {"main": "memory { a = 3 spring }\ndef f() { a.1 = spring(1) }", "physics": spring},                                # one, so its bare name is enough, as always
+                {"main": "def f() { physics.go() }", "other": "layout spring { int n }\n", "physics": spring + "memory { a = 3 spring }\ndef go() { a.1 = spring(1.5) }"},
+                {"main": "memory { spring = int }\ndef f() { spring = 3 }", "physics": spring}]
+        ours = middle.lower(understand(selfhost.source())).text()
+        for source, message in wrong:
+            with self.subTest(wrong=source["main"]):
+                with self.assertRaises(CompileError) as caught:
+                    compile_text(source, "t")
+                said = selfhost.compiled(ours, source)[0].strip()
+                self.assertFalse(said.startswith("middle"))
+                if message:
+                    self.assertIn(message, str(caught.exception))
+                    self.assertEqual(said, str(caught.exception))
+        for source in fine:
+            with self.subTest(fine=source["main"]):
+                compile_text(source, "t")
+                self.assertTrue(selfhost.compiled(ours, source)[0].startswith("middle"))
+
     def test_changes_and_answers(self):
         """def take(int n) changes -> int: its call is the whole right side of a line of its own. What is refused, in both compilers and in the same words. test_selfhost runs it everywhere"""
         import selfhost

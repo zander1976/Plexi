@@ -168,7 +168,11 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   `n = take_bits(3)`, `row.x = take_bits(8)`. Everywhere else it is refused: in more maths, a `where`, an `each`, a promise, a slope, a sum, in another call, behind `return`, or alone.
   So a function with only `->` still never changes memory. Who may call it is the same as for any function that changes memory, and it may ask what is outside, like a clock.
   What it gives back goes through memory of its file, which `./plexi layout` shows as `take_bits_gives_`. Two of one name have to give back the same type. Both compilers.
-- Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
+- A file's own layout comes first, and `physics.spring` is the one of another file, also as a type: `bends = 20 physics.spring`, `def force(physics.spring it) -> physics.spring`,
+  `physics.spring(2)`. If only one file has a `spring`, its bare name is enough everywhere. If two other files have one, a bare `spring` is refused, and the message says to write which.
+  So main can have a layout, function or memory `spring` next to the layout of `packages/physics`. Not with a dot yet: `physics.spring` alone as one where all is 0, and two file layouts with one name.
+  A layout that goes to C, in `outside`, keeps its name, so two files cannot both give a `spring` to C. Both compilers.
+- A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
 - A constant can be worked out from numbers and the constants above it in its file, with `+ - * /` and `( )`: `constant step = 1.0 / 60`, `constant small_step = step / 4`,
   `constant dots = 1920 * 1080`. It is done exactly, so `1.0 / 3 * 3` is 1.0, and what comes out is written with 15 digits that count: the nearest float, and next to a double the

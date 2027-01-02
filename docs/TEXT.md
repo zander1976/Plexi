@@ -202,7 +202,10 @@ Test: a program with 6 GB builds, takes a few MB, and gives the same bits; and t
 
 ### Ben's idea: `room for ?`, and the program says at the start how many it needs
 
-Not built, and the words are not settled. It is a and c together:
+**Open: do not build this yet.** Ben's doubt, after seeing it written out: all memory should be declared, in one straight line without gaps, and declared does not mean used.
+A file or text of unknown size should just fit, and where memory lives (which core, which computer) belongs to the same question. That is closer to c alone, without `need`.
+
+The idea as it was, a and c together:
 
 ```plexi
 memory { enemies = room for ? enemy }
